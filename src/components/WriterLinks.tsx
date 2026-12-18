@@ -38,16 +38,25 @@ export function MyPiecesLink({ onPageOf }: { onPageOf?: string }) {
 const never = () => () => {};
 
 /**
- * "Write". On a writer's page it is shown only in that writer's own browser:
- * to anyone else the page is someone else's, and not a place to write from.
+ * "Write". On a writer's page it is shown only in that writer's own browser,
+ * beside "Drafts": to anyone else the page is someone else's, and not a place
+ * to write from.
  */
 export function WritePageLink({ onPageOf }: { onPageOf?: string }) {
   const identity = useIdentity();
-  if (onPageOf && (!identity || handleOf(identity.name) !== handleOf(onPageOf))) return null;
+  const own = identity !== null && onPageOf !== undefined && handleOf(identity.name) === handleOf(onPageOf);
+  if (onPageOf && !own) return null;
   return (
-    <Link href="/write" className={styles.write}>
-      Write
-    </Link>
+    <>
+      {own && (
+        <Link href="/drafts" className={styles.write}>
+          Drafts
+        </Link>
+      )}
+      <Link href="/write" className={styles.write}>
+        Write
+      </Link>
+    </>
   );
 }
 

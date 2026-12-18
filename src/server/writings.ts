@@ -9,6 +9,7 @@ import {
   type Writing,
   type WritingChanges,
 } from "@/core/writings";
+import { deleteDraft } from "@/core/drafts";
 import { TooManyAttemptsError, UNKNOWN_CLIENT } from "./attempts";
 import { authenticateWriter, isWritersKey } from "./writers";
 import { InvalidDocumentError, isBlankDoc, normalizeDoc } from "@/editor/schema";
@@ -27,14 +28,20 @@ export type SaveResult =
   | { ok: true; id: number; url: string }
   | { ok: false; status: 400 | 401 | 403 | 404 | 429; error: string };
 
-/** `client` is whoever is asking, for counting wrong keys: see `clientOf`. */
+/**
+ * `client` is whoever is asking, for counting wrong keys: see `clientOf`.
+ * With `draft`, the id of one of the writer's drafts, that draft goes once
+ * the piece is out.
+ */
 export function publishWriting(db: InstanceDb, json: unknown, client: string = UNKNOWN_CLIENT): SaveResult {
   return attempt(() => {
     const fields = asRecord(json);
     const piece = parseWritingChanges(json);
     const writer = authenticateWriter(db, fields.name, fields.key, client);
     if (!writer) throw new NotTheWriterError("That moniker and credential do not match. Check the credential, or start a new moniker.");
-    return createWriting(db, { ...piece, author: writer.name, writerId: writer.id, aiScore: scoreOf(piece.body) });
+    const writing = createWriting(db, { ...piece, author: writer.name, writerId: writer.id, aiScore: scoreOf(piece.body) });
+    if (typeof fields.draft === "number" && Number.isSafeInteger(fields.draft)) deleteDraft(db, writer.id, fields.draft);
+    return writing;
   });
 }
 

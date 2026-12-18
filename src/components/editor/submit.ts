@@ -20,14 +20,16 @@ export type SubmitResult =
 /**
  * Publishes or saves an edit as `identity`. The headline and body are sent
  * with the writer's pen name and key; the byline is the writer's name, and
- * dates belong to broadsheet.
+ * dates belong to broadsheet. A new piece opened from a draft on the paper
+ * names it, so that the draft goes once the piece is out.
  */
 export async function submitWriting(
   target: EditorTarget,
   writing: { title: string; body: TiptapDoc },
   identity: Identity | null,
+  draftId: number | null = null,
 ): Promise<SubmitResult> {
-  const payload = { ...writing, name: identity?.name, key: identity?.key };
+  const payload = { ...writing, name: identity?.name, key: identity?.key, ...(draftId === null ? {} : { draft: draftId }) };
   const request =
     target.kind === "new"
       ? { url: "/api/writings", method: "POST", payload }

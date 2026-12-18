@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { EditorContent, useEditorState } from "@tiptap/react";
 import type { TiptapDoc } from "@/core/db";
-import { browserStorage, draftKey, type Draft } from "@/editor/draft";
+import { browserStorage, clearDraft, draftKey, type Draft } from "@/editor/draft";
 import { IDENTITY_KEY, parseIdentity, type Identity } from "@/editor/identity";
 import { acceptAttribute } from "@/editor/import/registry";
 import { emptyDoc, isBlankDoc, normalizeDoc } from "@/editor/schema";
@@ -19,11 +20,13 @@ import { HeadlineField } from "./HeadlineField";
 import { PublishControls } from "./PublishControls";
 import { SelectionMenu } from "./SelectionMenu";
 import { DraftStatus } from "./DraftStatus";
+import { localDraftKey } from "./serverDrafts";
 import { submitWriting, type EditorTarget } from "./submit";
 import { draftFingerprint, useDraft } from "./useDraft";
 import { useFileDrop } from "./useFileDrop";
 import { rememberIdentity, useIdentity } from "./useIdentity";
 import { useImportExport } from "./useImportExport";
+import { useServerDraft, type ServerDraftState } from "./useServerDraft";
 import { toContent, useWritingEditor } from "./useWritingEditor";
 import { createWriter } from "./writers";
 import styles from "./WritingEditor.module.css";
@@ -33,6 +36,10 @@ interface WritingEditorProps {
   target: EditorTarget;
   initialTitle?: string;
   initialBody?: TiptapDoc;
+  /** The draft on the paper this new piece was opened from, if any. */
+  initialDraftId?: number;
+  /** Shown at once: why a draft asked for could not be opened. */
+  initialError?: string;
 }
 
 /** How long a passing note ("Imported essay.md") stays in the footer. */
@@ -41,7 +48,14 @@ const NOTE_MS = 5000;
 type Notice = { tone: "error" | "note"; text: string } | null;
 
 /** The whole writing surface: headline, byline, body, and the publish flow. */
-export function WritingEditor({ instanceName, target, initialTitle = "", initialBody }: WritingEditorProps) {
+export function WritingEditor({
+  instanceName,
+  target,
+  initialTitle = "",
+  initialBody,
+  initialDraftId,
+  initialError,
+}: WritingEditorProps) {
   const router = useRouter();
   const editing = target.kind === "edit";
 
@@ -56,7 +70,7 @@ export function WritingEditor({ instanceName, target, initialTitle = "", initial
   /** A writer made by this page, who has not yet been shown their key. */
   const [newWriter, setNewWriter] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
-  const [notice, setNotice] = useState<Notice>(null);
+  const [notice, setNotice] = useState<Notice>(initialError ? { tone: "error", text: initialError } : null);
   const [saving, setSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -76,8 +90,17 @@ export function WritingEditor({ instanceName, target, initialTitle = "", initial
     if (!editing) setPenName(draft.author);
     editor?.commands.setContent(toContent(draft.body), { emitUpdate: true });
   };
+  const serverDraft = useServerDraft({
+    identity,
+    initialId: initialDraftId ?? null,
+    title,
+    body,
+    // The draft now has an address of its own: the page's says so.
+    onCreated: (id) => window.history.replaceState(null, "", `/write?draft=${id}`),
+  });
   const draft = useDraft({
-    storageKey: draftKey(editing ? target.id : null),
+    // A draft on the paper keeps its own copy in the browser, for whatever has not reached the paper yet.
+    storageKey: serverDraft.id !== null ? localDraftKey(serverDraft.id) : draftKey(editing ? target.id : null),
     baseEdits: editing ? target.editsUsed : undefined,
     title,
     author: penName,
@@ -85,6 +108,12 @@ export function WritingEditor({ instanceName, target, initialTitle = "", initial
     baseline: editor ? baseline : null,
     restore,
   });
+
+  // A new piece just kept on the paper has moved to its own slot: the one for new work is free again.
+  const keptId = initialDraftId === undefined ? serverDraft.id : null;
+  useEffect(() => {
+    if (keptId !== null) clearDraft(browserStorage(), draftKey(null));
+  }, [keptId]);
 
   const discardDraft = () => {
     setTitle(initialTitle);
@@ -109,7 +138,7 @@ export function WritingEditor({ instanceName, target, initialTitle = "", initial
     setNotice(null);
     const writer = !editing && !identity ? await becomeWriter() : { identity, isNew: newWriter };
     if (!writer) return setSaving(false);
-    const result = await submitWriting(target, { title, body: editor.getJSON() as TiptapDoc }, writer.identity);
+    const result = await submitWriting(target, { title, body: editor.getJSON() as TiptapDoc }, writer.identity, serverDraft.id);
     if (result.ok) {
       draft.forget();
       // The piece's own page greets a new writer and hands over their key.
@@ -145,6 +174,21 @@ export function WritingEditor({ instanceName, target, initialTitle = "", initial
   return (
     <div className={styles.page}>
       <EditorHeader instanceName={instanceName} label={label}>
+        {!editing && identity && (
+          <>
+            <Link href="/drafts" className={styles.secondary}>
+              Drafts
+            </Link>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={!editor || serverDraft.state.kind === "saving"}
+              onClick={() => void serverDraft.saveNow()}
+            >
+              Save draft
+            </button>
+          </>
+        )}
         <PublishControls editing={editing} saving={saving} disabled={!editor || (editing && !dirty)} onPublish={publish} />
       </EditorHeader>
       {notice?.tone === "error" && (
@@ -173,13 +217,29 @@ export function WritingEditor({ instanceName, target, initialTitle = "", initial
       <EditorFooter
         wordCount={wordCount}
         status={
-          notice?.tone === "note" ? notice.text : <DraftStatus state={draft.state} onDiscard={discardDraft} />
+          notice?.tone === "note" ? (
+            notice.text
+          ) : serverDraft.state.kind !== "none" ? (
+            <ServerDraftStatus state={serverDraft.state} />
+          ) : (
+            <DraftStatus state={draft.state} onDiscard={discardDraft} />
+          )
         }
       />
       {dragging && <DropOverlay />}
       <input ref={fileInput} type="file" hidden accept={acceptAttribute()} onChange={files.onFilePicked} />
     </div>
   );
+}
+
+/** How the draft on the paper stands, in the footer. */
+function ServerDraftStatus({ state }: { state: ServerDraftState }) {
+  if (state.kind === "saving") return <>Saving draft…</>;
+  if (state.kind === "error") return <>{state.error}</>;
+  if (state.kind === "saved" && state.at > 0) {
+    return <>Draft saved · {new Date(state.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</>;
+  }
+  return <>Draft</>;
 }
 
 /** Whether the browser really kept the writer: storage can be blocked, and saving to it then fails silently. */

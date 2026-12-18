@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { openInstance, type InstanceDb } from "@/core/db";
+import { createDraft, getDraft } from "@/core/drafts";
+import { findWriter } from "@/core/writers";
 import { createWriting, getEditHistory, getWriting, setSpiked } from "@/core/writings";
 import { forgetAttempts } from "./attempts";
 import { registerWriter } from "./writers";
@@ -53,6 +55,25 @@ describe("publishWriting", () => {
 
   it("rejects something that is not a writing", () => {
     expect(publishWriting(db, "hello")).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("removes the writer's draft it was published from, and no one else's", () => {
+    const anaId = findWriter(db, "Ana")!.id;
+    const own = createDraft(db, anaId, { title: "Bus", body: body("They") as never })!;
+    writer("Ben");
+    const benId = findWriter(db, "Ben")!.id;
+    const bens = createDraft(db, benId, { title: "Mine", body: body("x") as never })!;
+    publish({ ...draft, draft: bens.id });
+    expect(getDraft(db, benId, bens.id)).toBeDefined();
+    publish({ ...draft, draft: own.id });
+    expect(getDraft(db, anaId, own.id)).toBeUndefined();
+  });
+
+  it("keeps the draft when the piece is refused", () => {
+    const anaId = findWriter(db, "Ana")!.id;
+    const own = createDraft(db, anaId, { title: "", body: body("They") as never })!;
+    expect(publishWriting(db, { ...draft, title: " ", draft: own.id })).toMatchObject({ ok: false, status: 400 });
+    expect(getDraft(db, anaId, own.id)).toBeDefined();
   });
 
   it("prints the writer's own name, whatever byline the request claims", () => {

@@ -78,6 +78,26 @@ export const writers = sqliteTable("writers", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+/**
+ * A writer's unpublished pieces, kept on the paper so they follow the writer
+ * from one browser to another. Readers never see them; publishing one turns
+ * it into a writing and removes the draft.
+ */
+export const drafts = sqliteTable(
+  "drafts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    writerId: integer("writer_id")
+      .notNull()
+      .references(() => writers.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body", { mode: "json" }).$type<TiptapDoc>().notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("drafts_writer_idx").on(t.writerId, t.updatedAt)],
+);
+
 export const writings = sqliteTable(
   "writings",
   {

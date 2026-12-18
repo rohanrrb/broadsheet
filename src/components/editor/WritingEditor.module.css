@@ -33,6 +33,29 @@
   cursor: default;
 }
 
+/* Drafts and Save draft: set as the header's quiet links, beside the one dark button. */
+.secondary {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.95rem;
+  font-variant: all-small-caps;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
+
+.secondary:hover {
+  border-bottom-color: var(--ink);
+}
+
+.secondary:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
 .alert {
   margin: 0;
   padding: 0.5rem 1rem;

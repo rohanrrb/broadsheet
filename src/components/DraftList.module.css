@@ -1,0 +1,50 @@
+/* A writer's drafts: one ruled line each, the headline on the left and when it was saved on the right. */
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem 1rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  line-height: 1.25;
+}
+
+.meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.8rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.delete {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.delete:hover {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+.error {
+  font-style: italic;
+  color: var(--accent);
+}
